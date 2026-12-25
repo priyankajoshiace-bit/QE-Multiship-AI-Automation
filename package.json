@@ -4,7 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "auth": "playwright test --project=setup",
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:qe-multiship": "playwright test tests/qe-multiship.spec.js",
+    "test:qe-settings": "playwright test tests/qe-multiship-settings-navigation.spec.js"
   },
   "keywords": [],
   "author": "",
