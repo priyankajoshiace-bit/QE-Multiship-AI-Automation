@@ -18,7 +18,7 @@
  */
 
 const { chromium } = require('@playwright/test');
-const { getCdpEndpoint, getCdpMode } = require('./env');
+const { getCdpEndpoint, getCdpMode, getManualAuthTimeoutMs } = require('./env');
 
 const log = (message) => console.log(`[CDP] ${message}`);
 
@@ -132,9 +132,109 @@ async function getCdpBrowserForAuth() {
   return connected;
 }
 
+// ---------------------------------------------------------------------------
+// Separate Storefront tab (customer-facing operations)
+// Admin work stays on the existing Shopify Admin tab; ALL storefront work
+// happens in its own tab in the same Chrome profile. The Storefront tab is
+// reused when one already exists (no duplicates per run) and is NEVER
+// closed by these helpers - both tabs stay open after disconnect.
+// ---------------------------------------------------------------------------
+
+function isStorefrontUrl(url) {
+  try {
+    return new URL(url).hostname.endsWith('.myshopify.com');
+  } catch {
+    return false;
+  }
+}
+
+/** Existing storefront tab in this context, if any (Admin tab excluded). */
+function findStorefrontPage(context) {
+  return context.pages().find((p) => isStorefrontUrl(p.url())) || null;
+}
+
+/**
+ * Returns the dedicated Storefront tab for this context: the existing
+ * storefront tab when one is open, otherwise a newly created tab.
+ * The Admin tab is never returned or navigated by this helper, and the
+ * returned tab must be left open (do not close it).
+ */
+async function getOrCreateStorefrontPage(context) {
+  const existing = findStorefrontPage(context);
+  if (existing) {
+    log('Reusing the existing Storefront tab (separate from the Admin tab).');
+    return { page: existing, created: false };
+  }
+  const page = await context.newPage();
+  log('Created a separate Storefront tab (Admin tab untouched).');
+  return { page, created: true };
+}
+
+/**
+ * Waits until the storefront is unlocked in the given (Storefront) tab.
+ * If it shows the password page: when STOREFRONT_PASSWORD is set in .env
+ * it is submitted automatically (never logged); otherwise automation
+ * pauses and polls for up to the manual-auth timeout while the user
+ * enters the password manually in that tab. The password itself is
+ * never printed or stored by this helper.
+ */
+async function waitForStorefrontUnlock(page, options = {}) {
+  const timeoutMs = options.timeoutMs ?? getManualAuthTimeoutMs();
+  const isLocked = async () => {
+    try {
+      if (page.url().includes('/password')) return true;
+      const text = await page
+        .evaluate(() => (document.body ? document.body.innerText.slice(0, 500) : ''))
+        .catch(() => '');
+      return /enter store password/i.test(text);
+    } catch {
+      return true;
+    }
+  };
+
+  if (!(await isLocked())) {
+    return { unlocked: true, method: 'already-unlocked' };
+  }
+
+  let method = 'manual';
+  const pwd = process.env.STOREFRONT_PASSWORD;
+  if (pwd) {
+    method = 'env';
+    await page.locator('#password').fill(pwd).catch(() => {});
+    await page
+      .locator('form button[type="submit"], form input[type="submit"]')
+      .first()
+      .click()
+      .catch(() => {});
+  } else {
+    log(
+      'Storefront password page is shown in the separate Storefront tab. ' +
+        'Enter the store password manually in that tab - automation will resume ' +
+        `on its own once the storefront loads (waiting up to ${Math.round(timeoutMs / 60000)} min).`
+    );
+  }
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (!(await isLocked())) {
+      log(`Storefront unlocked (${method}); resuming.`);
+      return { unlocked: true, method };
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  throw new Error(
+    `Storefront still password-protected after ${Math.round(timeoutMs / 60000)} min waiting ` +
+      'for manual unlock in the separate Storefront tab. Unlock it in that tab ' +
+      '(or set STOREFRONT_PASSWORD in .env) and re-run.'
+  );
+}
+
 module.exports = {
   connectToBrowser,
   tryConnectToBrowser,
   getCdpBrowserForAuth,
-  _internals: { isShopifyUrl, isUsablePageUrl },
+  findStorefrontPage,
+  getOrCreateStorefrontPage,
+  waitForStorefrontUnlock,
+  _internals: { isShopifyUrl, isUsablePageUrl, isStorefrontUrl },
 };

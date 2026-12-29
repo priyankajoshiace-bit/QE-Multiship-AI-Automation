@@ -8,7 +8,16 @@
     "test": "playwright test",
     "test:headed": "playwright test --headed",
     "test:qe-multiship": "playwright test tests/qe-multiship.spec.js",
-    "test:qe-settings": "playwright test tests/qe-multiship-settings-navigation.spec.js"
+    "test:qe-settings": "playwright test tests/qe-multiship-settings-navigation.spec.js",
+    "test:qe-personal-info": "playwright test tests/qe-multiship-personal-information.spec.js",
+    "test:qe-personal-info-storefront": "playwright test tests/qe-multiship-personal-information-storefront.spec.js",
+    "test:qe-random-products": "playwright test tests/qe-multiship-random-products.spec.js",
+    "test:qe-shipping-form": "playwright test tests/qe-multiship-shipping-form.spec.js",
+    "test:qe-address-assignment": "playwright test tests/qe-multiship-address-assignment.spec.js",
+    "test:qe-company-info": "playwright test tests/qe-company-information.spec.js",
+    "test:qe-company-info-storefront": "playwright test tests/qe-company-information-storefront.spec.js",
+    "test:qe-additional-fields": "playwright test tests/qe-additional-other-fields.spec.js",
+    "test:qe-additional-fields-storefront": "playwright test tests/qe-additional-other-fields-storefront.spec.js"
   },
   "keywords": [],
   "author": "",

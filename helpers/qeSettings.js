@@ -312,7 +312,21 @@ async function captureObscuredScreenshot(page, filePath) {
   for (const root of allRoots(page)) await inject(root);
   try {
     fs.mkdirSync(path.dirname(path.resolve(filePath)), { recursive: true });
-    await page.screenshot({ path: filePath });
+    // Long explicit timeout + disabled animations: embedded-app pages can
+    // keep rendering (preview/tab transitions) past the default action
+    // timeout. One retry covers a still-settling frame.
+    let lastError = null;
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        await page.screenshot({ path: filePath, timeout: 60_000, animations: 'disabled' });
+        lastError = null;
+        break;
+      } catch (error) {
+        lastError = error;
+        await sleep(2_000);
+      }
+    }
+    if (lastError) throw lastError;
   } finally {
     for (const root of allRoots(page)) await eject(root);
   }
